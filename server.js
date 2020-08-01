@@ -28,12 +28,17 @@ io_socket.on('connection', async (socket) => {
         games[gameId].players.length == Object.keys(games[gameId].connectedPlayers).length
       ) {
         games[gameId].started = true;
-        games[gameId].players.forEach((playerId) =>
-          games[gameId].connectedPlayers[playerId].emit('start')
-        );
+        games[gameId].players.forEach((pId) => games[gameId].connectedPlayers[pId].emit('start'));
       }
     });
   }
+  socket.on('update', (data) => {
+    // console.log(games[gameId].players);
+    // console.log(Object.keys(games[gameId].connectedPlayers));
+    games[gameId].players.forEach(
+      (pId) => pId != playerId && games[gameId].connectedPlayers[pId].emit('update', data)
+    );
+  });
 });
 
 const MAX_GAMES = 1000;

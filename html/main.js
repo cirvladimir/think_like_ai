@@ -1,6 +1,7 @@
 import { GenerateId } from './utils/id.js';
 import { SwitchPage } from './utils/SwitchPage.js';
 import { Game } from './game.js';
+import { InitControls } from './utils/controls.js';
 
 async function connectToGame(id, playerId) {
   const res = await (await fetch(`/connect?id=${id}&playerId=${playerId}`)).json();
@@ -40,4 +41,5 @@ window.addEventListener('load', () => {
   createGameButton.onclick = () => {
     createGame(data.playerId);
   };
+  InitControls();
 });
