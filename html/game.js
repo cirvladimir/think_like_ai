@@ -1,6 +1,15 @@
 import { SwitchPage } from './utils/switchPage.js';
 import { GenerateId } from './utils/id.js';
 import { IsKeyPressed, KEYS } from './utils/controls.js';
+import { GetDistance } from './utils/geom.js';
+import { showFatality, showAchievement } from './utils/popups.js';
+
+const PLAYER_SPEED = 5;
+const HIT_RADIUS = 50;
+const COLOR_DELAY = 40;
+const NUM_HOST_OBJECTS = 50;
+const MAX_X = 1000;
+const MAX_Y = 700;
 
 export class Game {
   constructor(id, playerId, host = false) {
@@ -17,31 +26,111 @@ export class Game {
     this.objects = {};
     gameDiv.innerHTML = '';
     this.divs = {};
+    this.futureUpdates = {};
+    this.dead = false;
   }
 
   networkUpdate(data) {
-    Object.assign(this.objects, data);
+    Object.entries(data).forEach(([k, v]) => {
+      if (!(k in this.objects)) {
+        this.objects[k] = v;
+      } else {
+        Object.assign(this.objects[k], v);
+      }
+      if (k == this.meId) {
+        showFatality();
+        this.dead = true;
+      }
+    });
+  }
+
+  randomColor() {
+    function rnd() {
+      return Math.floor(Math.random() * 150 + 50).toString(16);
+    }
+    return '#' + rnd() + rnd() + rnd();
   }
 
   initHostObjects() {
-    for (let i = 0; i < 5; i++) {
-      this.objects['' + i] = {
-        x: 0,
-        y: i * 50,
-        speed: Math.random() * 5,
-      };
+    for (let i = 0; i < NUM_HOST_OBJECTS; i++) {
+      this.objects['' + i] = this.randObject({
+        dx: 0,
+        dy: 0,
+        num_moves: Math.floor(Math.random() * 100),
+      });
     }
+  }
+
+  getRandMoves(obj) {
+    if (obj.dx != 0 && obj.dy != 0) {
+      // Wait for 2-20 seconds.
+      obj.dx = 0;
+      obj.dy = 0;
+      obj.num_moves = Math.floor(Math.random() * 360 + 40);
+      return;
+    }
+
+    // Direction likelyhood.
+    function dist_likelyhood(x) {
+      return Math.min(1, Math.max(0, (x - 50) / 200));
+    }
+
+    function chooseDist(ar) {
+      const sum = ar.reduce((acc, x) => acc + x, 0);
+      let rng = Math.random() * sum;
+      let i = 0;
+      while (i < ar.length) {
+        rng -= ar[i];
+        if (rng < 0) {
+          return i;
+        }
+        i++;
+      }
+      return i - 1;
+    }
+
+    const x_minus_like = dist_likelyhood(obj.x);
+    const x_plus_like = dist_likelyhood(MAX_X - obj.x);
+    const y_minus_like = dist_likelyhood(obj.y);
+    const y_plus_like = dist_likelyhood(MAX_Y - obj.y);
+    if (Math.random() < 0.2) {
+      // Go diagonally.
+      obj.dx = chooseDist([x_minus_like, x_plus_like]) == 0 ? -1 : 1;
+      obj.dy = chooseDist([y_minus_like, y_plus_like]) == 0 ? -1 : 1;
+      obj.dx *= PLAYER_SPEED / Math.sqrt(2);
+      obj.dy *= PLAYER_SPEED / Math.sqrt(2);
+    } else {
+      // Go straight.
+      const dir = chooseDist([x_minus_like, x_plus_like, y_minus_like, y_plus_like]);
+      switch (dir) {
+        case 0:
+          obj.dx = -PLAYER_SPEED;
+          break;
+        case 1:
+          obj.dx = PLAYER_SPEED;
+          break;
+        case 2:
+          obj.dy = -PLAYER_SPEED;
+          break;
+        default:
+          obj.dy = PLAYER_SPEED;
+          break;
+      }
+    }
+    obj.num_moves = Math.floor(Math.random() * 40 + 10);
+    return obj;
   }
 
   updateHostObjects() {
     let update = {};
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < NUM_HOST_OBJECTS; i++) {
       const key = '' + i;
-      this.objects[key].x += this.objects[key].speed;
-      if (this.objects[key].x > 500 || this.objects[key].x < 0) {
-        this.objects[key].speed *= -1;
-        this.objects[key].x += this.objects[key].speed;
+      if (this.objects[key].num_moves <= 0) {
+        this.getRandMoves(this.objects[key]);
       }
+      this.objects[key].num_moves--;
+      this.objects[key].x += this.objects[key].dx;
+      this.objects[key].y += this.objects[key].dy;
       update[key] = {
         x: this.objects[key].x,
         y: this.objects[key].y,
@@ -50,12 +139,20 @@ export class Game {
     return update;
   }
 
+  randObject(object) {
+    object.x = Math.random() * MAX_X;
+    object.y = Math.random() * MAX_Y;
+    object.color = this.randomColor();
+    return object;
+  }
+
   initMeObject() {
     this.meId = GenerateId();
-    this.objects[this.meId] = { x: Math.random() * 500, y: Math.random() * 500 };
+    this.objects[this.meId] = this.randObject({});
   }
 
   updateMeObject() {
+    let update = {};
     let tdx = 0,
       tdy = 0;
     [
@@ -74,13 +171,44 @@ export class Game {
         tdx /= Math.sqrt(2);
         tdy /= Math.sqrt(2);
       }
-      tdx *= 2;
-      tdy *= 2;
+      tdx *= PLAYER_SPEED;
+      tdy *= PLAYER_SPEED;
       this.objects[this.meId].x += tdx;
       this.objects[this.meId].y += tdy;
-      return { [this.meId]: { x: this.objects[this.meId].x, y: this.objects[this.meId].y } };
+      update[this.meId] = { x: this.objects[this.meId].x, y: this.objects[this.meId].y };
     }
-    return {};
+    if (!this.dead && IsKeyPressed(KEYS.HIT)) {
+      const meObj = this.objects[this.meId];
+      const kills = Object.entries(this.objects).filter(
+        ([k, obj]) => k != this.meId && GetDistance(obj, meObj) < HIT_RADIUS
+      );
+      kills.forEach(([k, obj]) => {
+        if (!(k in this.futureUpdates)) {
+          this.futureUpdates[k] = {
+            update: { color: meObj.color },
+            delay: COLOR_DELAY,
+          };
+        }
+      });
+      if (kills.length == 3) {
+        showAchievement('Triple kill');
+      }
+      if (kills.length == 4) {
+        showAchievement('Overkill');
+      }
+      if (kills.length > 4) {
+        showAchievement('Killtacular');
+      }
+    }
+    Object.keys(this.futureUpdates).forEach((fKey) => {
+      this.futureUpdates[fKey].delay -= 1;
+      if (this.futureUpdates[fKey].delay < 0) {
+        Object.assign(this.objects[fKey], this.futureUpdates[fKey].update);
+        update[fKey] = this.futureUpdates[fKey].update;
+        delete this.futureUpdates[fKey];
+      }
+    });
+    return update;
   }
 
   initObjects() {
@@ -124,13 +252,13 @@ export class Game {
           position: 'absolute',
           width: '30px',
           height: '30px',
-          backgroundColor: 'red',
         });
         gameDiv.appendChild(this.divs[key]);
       }
       Object.assign(this.divs[key].style, {
         left: this.objects[key].x + 'px',
         top: this.objects[key].y + 'px',
+        backgroundColor: this.objects[key].color,
       });
     });
   }

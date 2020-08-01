@@ -1,0 +1,10 @@
+export function showFatality() {
+  fatalityDiv.style.display = 'block';
+  window.setTimeout(() => (fatalityDiv.style.display = 'none'), 3000);
+}
+
+export function showAchievement(txt) {
+  achievoDiv.style.display = 'block';
+  achievoDiv.innerHTML = txt;
+  window.setTimeout(() => (achievoDiv.style.display = 'none'), 3000);
+}

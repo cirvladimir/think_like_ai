@@ -14,6 +14,7 @@ export const KEYS = {
   DOWN: 'S'.charCodeAt(0),
   LEFT: 'A'.charCodeAt(0),
   RIGHT: 'D'.charCodeAt(0),
+  HIT: 32,
 };
 
 export function IsKeyPressed(key) {
