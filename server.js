@@ -1,0 +1,66 @@
+import { default as express } from 'express';
+import { default as bodyParser } from 'body-parser';
+import { default as socketio } from 'socket.io';
+import { default as http } from 'http';
+import { GenerateId } from './html/utils/id.js';
+
+const app = express();
+
+app.use(bodyParser.urlencoded({ extended: true }));
+app.use(bodyParser.json());
+
+let games = {};
+
+const httpServer = http.createServer(app);
+const io_socket = socketio.listen(httpServer);
+// io_socket.use(socket_io_shared_session(expressSession, { autoSave: true }));
+io_socket.on('connection', async (socket) => {
+  console.log('New ws Connection!');
+  const { gameId, playerId } = socket.handshake.query;
+  if (!(gameId in games)) {
+    return;
+  }
+  games[gameId].connectedPlayers[playerId] = socket;
+  if (games[gameId].host == playerId) {
+    socket.on('start', () => {
+      if (
+        !games[gameId].started &&
+        games[gameId].players.length == Object.keys(games[gameId].connectedPlayers).length
+      ) {
+        games[gameId].started = true;
+        games[gameId].players.forEach((playerId) =>
+          games[gameId].connectedPlayers[playerId].emit('start')
+        );
+      }
+    });
+  }
+});
+
+const MAX_GAMES = 1000;
+
+app.get('/connect', (req, res) => {
+  const { id, playerId } = req.query;
+  if (id in games) {
+    if (games[id].players.indexOf(playerId) == -1) {
+      games[id].players.push(playerId);
+    }
+    res.json({ found: true });
+  } else {
+    res.json({ found: false });
+  }
+});
+app.get('/create', (req, res) => {
+  const { playerId } = req.query;
+  if (Object.keys(games).length >= MAX_GAMES) {
+    res.json({ error: 'Too many games.' });
+  } else {
+    const id = GenerateId();
+    games[id] = { host: playerId, players: [playerId], connectedPlayers: {}, started: false };
+    res.json({ id });
+  }
+});
+app.get('/start', (req, res) => {});
+
+app.use(express.static('html'));
+
+httpServer.listen(8000, () => {});

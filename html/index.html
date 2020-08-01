@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <script src="/third_party/socket.io.js"></script>
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <div id="welcomeDiv">
+      Welcome to my game.
+      <div>
+        Join game:
+        <input id="gameIdInput" />
+        <br />
+        <button id="joinGameButton">Join</button>
+      </div>
+      <div>
+        <button id="createGameButton">Create Game</button>
+      </div>
+    </div>
+    <div id="lobbyDiv" style="display: none;">
+      Lobby for <span id="lobbyId"></span>
+      <br />
+      <br />
+      <button id="startGameButton">Start Game</button>
+    </div>
+    <div id="gameDiv" style="display: none;">
+      You're playing.
+    </div>
+    <div id="loadingDiv" style="display: none;">Loading...</div>
+  </body>
+</html>

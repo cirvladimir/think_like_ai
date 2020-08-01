@@ -1,0 +1,17 @@
+{
+  "name": "think_like_ai",
+  "version": "1.0.0",
+  "description": "Cool html multiplayer game.",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "Vladimir Korukov",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.17.1",
+    "http": "0.0.1-security",
+    "socketio": "^1.0.0"
+  }
+}
