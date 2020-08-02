@@ -13,15 +13,23 @@
         <br />
         <button id="joinGameButton">Join</button>
       </div>
+      <div>Your name: <input id="nameInput" /></div>
       <div>
         <button id="createGameButton">Create Game</button>
       </div>
     </div>
     <div id="lobbyDiv" style="display: none;">
       Lobby for <span id="lobbyId"></span>
+      Waiting for host to start game.
       <br />
       <br />
-      <button id="startGameButton">Start Game</button>
+      <div id="hostControlsDiv">
+        <select id="gameModeSelect">
+          <option value="colorChange">Color Change Mode</option>
+          <option value="kingOfTheHill">King Of The Hill Mode</option>
+        </select>
+        <button id="startGameButton">Start Game</button>
+      </div>
     </div>
     <div id="gameDiv" style="display: none; position: relative;">
       You're playing.
@@ -45,5 +53,6 @@
       Fatality
       <div style="font-size: 40px;">You can now only move.</div>
     </div>
+    <div id="scoreDiv" style="display: none;"></div>
   </body>
 </html>

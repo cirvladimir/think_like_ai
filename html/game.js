@@ -1,7 +1,7 @@
 import { SwitchPage } from './utils/switchPage.js';
 import { GenerateId } from './utils/id.js';
 import { IsKeyPressed, KEYS } from './utils/controls.js';
-import { GetDistance } from './utils/geom.js';
+import { GetDistance, OffDistance } from './utils/geom.js';
 import { showFatality, showAchievement } from './utils/popups.js';
 
 const PLAYER_SPEED = 5;
@@ -10,17 +10,23 @@ const COLOR_DELAY = 40;
 const NUM_HOST_OBJECTS = 50;
 const MAX_X = 1000;
 const MAX_Y = 700;
+const ZONE_RAD = 100;
+const KING_OF_THE_HILL = 'kingOfTheHill';
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min) + min);
+}
 
 export class Game {
-  constructor(id, playerId, host = false) {
+  constructor(id, playerId, playerName, host = false) {
     this.id = id;
     this.playerId = playerId;
+    this.playerName = playerName;
     this.host = host;
     lobbyId.innerHTML = id;
     SwitchPage('lobby');
-    startGameButton.style.display = host ? 'block' : 'none';
+    hostControlsDiv.style.display = host ? 'block' : 'none';
     startGameButton.onclick = () => {
-      this.sio.emit('start');
+      this.sio.emit('start', gameModeSelect.value);
     };
     this.setupSocketIo();
     this.objects = {};
@@ -28,6 +34,7 @@ export class Game {
     this.divs = {};
     this.futureUpdates = {};
     this.dead = false;
+    this.gameOver = false;
   }
 
   networkUpdate(data) {
@@ -37,7 +44,7 @@ export class Game {
       } else {
         Object.assign(this.objects[k], v);
       }
-      if (k == this.meId) {
+      if (k == this.playerId) {
         showFatality();
         this.dead = true;
       }
@@ -51,6 +58,14 @@ export class Game {
     return '#' + rnd() + rnd() + rnd();
   }
 
+  randomZone() {
+    this.objects['zone'] = {
+      x: randInt(0, MAX_X - ZONE_RAD),
+      y: randInt(0, MAX_Y - ZONE_RAD),
+      num_moves: 200,
+    };
+  }
+
   initHostObjects() {
     for (let i = 0; i < NUM_HOST_OBJECTS; i++) {
       this.objects['' + i] = this.randObject({
@@ -58,6 +73,9 @@ export class Game {
         dy: 0,
         num_moves: Math.floor(Math.random() * 100),
       });
+    }
+    if (this.gameType == KING_OF_THE_HILL) {
+      this.randomZone();
     }
   }
 
@@ -136,6 +154,12 @@ export class Game {
         y: this.objects[key].y,
       };
     }
+    if (this.gameType == KING_OF_THE_HILL) {
+      this.objects['zone'].num_moves--;
+      if (this.objects['zone'].num_moves < 0) {
+        this.randomZone();
+      }
+    }
     return update;
   }
 
@@ -147,8 +171,7 @@ export class Game {
   }
 
   initMeObject() {
-    this.meId = GenerateId();
-    this.objects[this.meId] = this.randObject({});
+    this.objects[this.playerId] = this.randObject({ score: 0 });
   }
 
   updateMeObject() {
@@ -173,20 +196,23 @@ export class Game {
       }
       tdx *= PLAYER_SPEED;
       tdy *= PLAYER_SPEED;
-      this.objects[this.meId].x += tdx;
-      this.objects[this.meId].y += tdy;
-      update[this.meId] = { x: this.objects[this.meId].x, y: this.objects[this.meId].y };
+      this.objects[this.playerId].x += tdx;
+      this.objects[this.playerId].y += tdy;
+      update[this.playerId] = {
+        x: this.objects[this.playerId].x,
+        y: this.objects[this.playerId].y,
+      };
     }
     if (!this.dead && IsKeyPressed(KEYS.HIT)) {
-      const meObj = this.objects[this.meId];
+      const meObj = this.objects[this.playerId];
       const kills = Object.entries(this.objects).filter(
-        ([k, obj]) => k != this.meId && GetDistance(obj, meObj) < HIT_RADIUS
+        ([k, obj]) => k != this.playerId && GetDistance(obj, meObj) < HIT_RADIUS
       );
       kills.forEach(([k, obj]) => {
         if (!(k in this.futureUpdates)) {
           this.futureUpdates[k] = {
-            update: { color: meObj.color },
-            delay: COLOR_DELAY,
+            update: { color: this.gameType == 'colorChange' ? '#fff' : meObj.color },
+            delay: this.gameType == 'colorChange' ? 5 : COLOR_DELAY,
           };
         }
       });
@@ -198,6 +224,30 @@ export class Game {
       }
       if (kills.length > 4) {
         showAchievement('Killtacular');
+      }
+    }
+    if (this.gameType == KING_OF_THE_HILL && 'zone' in this.objects) {
+      if (
+        !this.dead &&
+        OffDistance(
+          this.objects[this.playerId],
+          this.objects['zone'],
+          30,
+          30,
+          ZONE_RAD * 2,
+          ZONE_RAD * 2
+        ) < ZONE_RAD
+      ) {
+        if (this.playerId in this.futureUpdates) {
+          this.futureUpdates[this.playerId].update.score++;
+        } else {
+          this.futureUpdates[this.playerId] = {
+            update: { score: this.objects[this.playerId].score + 1 },
+            delay: COLOR_DELAY,
+          };
+          // this.futureUpdates[this.playerId].update.score++;
+        }
+        this.objects[this.playerId].score = this.futureUpdates[this.playerId].update.score;
       }
     }
     Object.keys(this.futureUpdates).forEach((fKey) => {
@@ -224,12 +274,18 @@ export class Game {
       query: {
         gameId: this.id,
         playerId: this.playerId,
+        playerName: this.playerName,
       },
     });
-    this.sio.on('start', () => {
+    this.sio.on('start', (playerNames, gameType) => {
+      this.playerNames = playerNames;
+      this.gameType = gameType;
       SwitchPage('game');
       this.initObjects();
       this.drawInterval = setInterval(this.draw.bind(this), 50);
+      if (gameType == 'kingOfTheHill') {
+        scoreDiv.style.display = 'block';
+      }
     });
     this.sio.on('update', (data) => {
       this.networkUpdate(data);
@@ -245,6 +301,8 @@ export class Game {
     if (Object.keys(totalUpdate).length > 0) {
       this.sio.emit('update', totalUpdate);
     }
+    let scoresStr = '';
+    let winner = null;
     Object.keys(this.objects).forEach((key) => {
       if (!(key in this.divs)) {
         this.divs[key] = document.createElement('div');
@@ -252,7 +310,21 @@ export class Game {
           position: 'absolute',
           width: '30px',
           height: '30px',
+          zIndex: '1',
         });
+        if (key == 'zone') {
+          Object.assign(this.divs[key].style, {
+            position: 'absolute',
+            borderWidth: ZONE_RAD + 'px',
+            borderHeight: ZONE_RAD + 'px',
+            borderRadius: ZONE_RAD + 'px',
+            borderStyle: 'solid',
+            borderColor: 'yellow',
+            width: 0,
+            height: 0,
+            zIndex: '0',
+          });
+        }
         gameDiv.appendChild(this.divs[key]);
       }
       Object.assign(this.divs[key].style, {
@@ -260,6 +332,19 @@ export class Game {
         top: this.objects[key].y + 'px',
         backgroundColor: this.objects[key].color,
       });
+      if (key in this.playerNames) {
+        scoresStr += this.playerNames[key] + ':' + this.objects[key].score + ' ';
+        if (this.objects[key].score > 600) {
+          winner = this.playerNames[key];
+        }
+      }
     });
+    if (this.gameType == 'kingOfTheHill') {
+      scoreDiv.innerHTML = scoresStr;
+      if (winner != null && !this.gameOver) {
+        showAchievement(winner + ' won!');
+        this.gameOver = true;
+      }
+    }
   }
 }

@@ -16,19 +16,22 @@ const io_socket = socketio.listen(httpServer);
 // io_socket.use(socket_io_shared_session(expressSession, { autoSave: true }));
 io_socket.on('connection', async (socket) => {
   console.log('New ws Connection!');
-  const { gameId, playerId } = socket.handshake.query;
+  const { gameId, playerId, playerName } = socket.handshake.query;
   if (!(gameId in games)) {
     return;
   }
   games[gameId].connectedPlayers[playerId] = socket;
+  games[gameId].playerNames[playerId] = playerName;
   if (games[gameId].host == playerId) {
-    socket.on('start', () => {
+    socket.on('start', (gameType) => {
       if (
         !games[gameId].started &&
         games[gameId].players.length == Object.keys(games[gameId].connectedPlayers).length
       ) {
         games[gameId].started = true;
-        games[gameId].players.forEach((pId) => games[gameId].connectedPlayers[pId].emit('start'));
+        games[gameId].players.forEach((pId) =>
+          games[gameId].connectedPlayers[pId].emit('start', games[gameId].playerNames, gameType)
+        );
       }
     });
   }
@@ -60,7 +63,13 @@ app.get('/create', (req, res) => {
     res.json({ error: 'Too many games.' });
   } else {
     const id = GenerateId();
-    games[id] = { host: playerId, players: [playerId], connectedPlayers: {}, started: false };
+    games[id] = {
+      host: playerId,
+      players: [playerId],
+      connectedPlayers: {},
+      started: false,
+      playerNames: {},
+    };
     res.json({ id });
   }
 });
