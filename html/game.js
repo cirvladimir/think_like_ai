@@ -3,6 +3,7 @@ import { GenerateId } from './utils/id.js';
 import { IsKeyPressed, KEYS } from './utils/controls.js';
 import { GetDistance, OffDistance } from './utils/geom.js';
 import { showFatality, showAchievement } from './utils/popups.js';
+import { RandomDirectionAi } from './utils/randomDirectionAi.js';
 
 const PLAYER_SPEED = 5;
 const HIT_RADIUS = 50;
@@ -35,6 +36,7 @@ export class Game {
     this.futureUpdates = {};
     this.dead = false;
     this.gameOver = false;
+    this.nextKill = 0;
   }
 
   networkUpdate(data) {
@@ -44,7 +46,7 @@ export class Game {
       } else {
         Object.assign(this.objects[k], v);
       }
-      if (k == this.playerId) {
+      if (k == this.playerId && !this.objects[this.playerId].dead) {
         showFatality();
         this.dead = true;
       }
@@ -79,85 +81,22 @@ export class Game {
     }
   }
 
-  getRandMoves(obj) {
-    if (obj.dx != 0 && obj.dy != 0) {
-      // Wait for 2-20 seconds.
-      obj.dx = 0;
-      obj.dy = 0;
-      obj.num_moves = Math.floor(Math.random() * 360 + 40);
-      return;
-    }
-
-    // Direction likelyhood.
-    function dist_likelyhood(x) {
-      return Math.min(1, Math.max(0, (x - 50) / 200));
-    }
-
-    function chooseDist(ar) {
-      const sum = ar.reduce((acc, x) => acc + x, 0);
-      let rng = Math.random() * sum;
-      let i = 0;
-      while (i < ar.length) {
-        rng -= ar[i];
-        if (rng < 0) {
-          return i;
-        }
-        i++;
-      }
-      return i - 1;
-    }
-
-    const x_minus_like = dist_likelyhood(obj.x);
-    const x_plus_like = dist_likelyhood(MAX_X - obj.x);
-    const y_minus_like = dist_likelyhood(obj.y);
-    const y_plus_like = dist_likelyhood(MAX_Y - obj.y);
-    if (Math.random() < 0.2) {
-      // Go diagonally.
-      obj.dx = chooseDist([x_minus_like, x_plus_like]) == 0 ? -1 : 1;
-      obj.dy = chooseDist([y_minus_like, y_plus_like]) == 0 ? -1 : 1;
-      obj.dx *= PLAYER_SPEED / Math.sqrt(2);
-      obj.dy *= PLAYER_SPEED / Math.sqrt(2);
-    } else {
-      // Go straight.
-      const dir = chooseDist([x_minus_like, x_plus_like, y_minus_like, y_plus_like]);
-      switch (dir) {
-        case 0:
-          obj.dx = -PLAYER_SPEED;
-          break;
-        case 1:
-          obj.dx = PLAYER_SPEED;
-          break;
-        case 2:
-          obj.dy = -PLAYER_SPEED;
-          break;
-        default:
-          obj.dy = PLAYER_SPEED;
-          break;
-      }
-    }
-    obj.num_moves = Math.floor(Math.random() * 40 + 10);
-    return obj;
-  }
-
   updateHostObjects() {
     let update = {};
     for (let i = 0; i < NUM_HOST_OBJECTS; i++) {
       const key = '' + i;
-      if (this.objects[key].num_moves <= 0) {
-        this.getRandMoves(this.objects[key]);
+      const prevX = this.objects[key].x,
+        prevY = this.objects[key].y;
+      RandomDirectionAi(this.objects[key]);
+      if (prevX != this.objects[key].x || prevY != this.objects[key].y) {
+        update[key] = { x: this.objects[key].x, y: this.objects[key].y };
       }
-      this.objects[key].num_moves--;
-      this.objects[key].x += this.objects[key].dx;
-      this.objects[key].y += this.objects[key].dy;
-      update[key] = {
-        x: this.objects[key].x,
-        y: this.objects[key].y,
-      };
     }
     if (this.gameType == KING_OF_THE_HILL) {
       this.objects['zone'].num_moves--;
       if (this.objects['zone'].num_moves < 0) {
         this.randomZone();
+        update['zone'] = { x: this.objects['zone'].x, y: this.objects['zone'].y };
       }
     }
     return update;
@@ -167,6 +106,7 @@ export class Game {
     object.x = Math.random() * MAX_X;
     object.y = Math.random() * MAX_Y;
     object.color = this.randomColor();
+    object.img = 'img/' + randInt(1, 152) + '.png';
     return object;
   }
 
@@ -203,27 +143,38 @@ export class Game {
         y: this.objects[this.playerId].y,
       };
     }
+    this.nextKill--;
     if (!this.dead && IsKeyPressed(KEYS.HIT)) {
-      const meObj = this.objects[this.playerId];
-      const kills = Object.entries(this.objects).filter(
-        ([k, obj]) => k != this.playerId && GetDistance(obj, meObj) < HIT_RADIUS
-      );
-      kills.forEach(([k, obj]) => {
-        if (!(k in this.futureUpdates)) {
-          this.futureUpdates[k] = {
-            update: { color: this.gameType == 'colorChange' ? '#fff' : meObj.color },
-            delay: this.gameType == 'colorChange' ? 5 : COLOR_DELAY,
-          };
+      if (this.nextKill <= 0) {
+        this.nextKill = 20 * 5;
+        const meObj = this.objects[this.playerId];
+        const kills = Object.entries(this.objects).filter(
+          ([k, obj]) => k != this.playerId && k != 'zone' && GetDistance(obj, meObj) < HIT_RADIUS
+        );
+        kills.forEach(([k, obj]) => {
+          if (!(k in this.futureUpdates)) {
+            if (this.gameType == 'colorChange') {
+              this.futureUpdates[k] = {
+                update: { color: meObj.color },
+                delay: COLOR_DELAY,
+              };
+            } else {
+              this.futureUpdates[k] = {
+                update: { dead: true },
+                delay: 0,
+              };
+            }
+          }
+        });
+        if (kills.length == 3) {
+          showAchievement('Triple kill');
         }
-      });
-      if (kills.length == 3) {
-        showAchievement('Triple kill');
-      }
-      if (kills.length == 4) {
-        showAchievement('Overkill');
-      }
-      if (kills.length > 4) {
-        showAchievement('Killtacular');
+        if (kills.length == 4) {
+          showAchievement('Overkill');
+        }
+        if (kills.length > 4) {
+          showAchievement('Killtacular');
+        }
       }
     }
     if (this.gameType == KING_OF_THE_HILL && 'zone' in this.objects) {
@@ -286,6 +237,8 @@ export class Game {
       if (gameType == 'kingOfTheHill') {
         scoreDiv.style.display = 'block';
       }
+      this.audio = new Audio('music1.mp3');
+      this.audio.play();
     });
     this.sio.on('update', (data) => {
       this.networkUpdate(data);
@@ -303,7 +256,27 @@ export class Game {
     }
     let scoresStr = '';
     let winner = null;
+    let numAlivePlayers = Object.keys(this.playerNames).length;
+    let alivePlayer = '';
     Object.keys(this.objects).forEach((key) => {
+      if (key in this.playerNames) {
+        scoresStr += this.playerNames[key] + ':' + this.objects[key].score + ' ';
+        if (this.objects[key].dead) {
+          numAlivePlayers--;
+        } else {
+          alivePlayer = this.playerNames[key];
+        }
+        if (this.objects[key].score > 600) {
+          winner = this.playerNames[key];
+        }
+      }
+      if (this.objects[key].dead) {
+        if (key in this.divs) {
+          this.divs[key].style.display = 'none';
+          delete this.divs[key];
+        }
+        return;
+      }
       if (!(key in this.divs)) {
         this.divs[key] = document.createElement('div');
         Object.assign(this.divs[key].style, {
@@ -332,19 +305,39 @@ export class Game {
         top: this.objects[key].y + 'px',
         backgroundColor: this.objects[key].color,
       });
-      if (key in this.playerNames) {
-        scoresStr += this.playerNames[key] + ':' + this.objects[key].score + ' ';
-        if (this.objects[key].score > 600) {
-          winner = this.playerNames[key];
-        }
+      if (key != 'zone') {
+        this.divs[key].style.zIndex = this.objects[key].color == '#fff' ? '-1' : '1';
+      }
+      if (this.gameType == KING_OF_THE_HILL) {
+        Object.assign(this.divs[key].style, {
+          background: 'url(' + this.objects[key].img + ')',
+        });
+      } else {
+        Object.assign(this.divs[key].style, {
+          backgroundColor: this.objects[key].color,
+        });
       }
     });
+    let futureGameOver = false;
+    if (numAlivePlayers == 1 && !this.gameOver) {
+      // this.gameOver = true;
+      futureGameOver = true;
+      winner = alivePlayer;
+    }
     if (this.gameType == 'kingOfTheHill') {
       scoreDiv.innerHTML = scoresStr;
-      if (winner != null && !this.gameOver) {
-        showAchievement(winner + ' won!');
-        this.gameOver = true;
+      if (!this.gameOver) {
+        if (winner != null) {
+          showAchievement(winner + ' won!');
+          this.gameOver = true;
+          this.audio.pause();
+          // this.audio = new Audio('music.mp3');
+          // this.audio.play();
+        }
       }
+    }
+    if (futureGameOver) {
+      this.gameOver = true;
     }
   }
 }

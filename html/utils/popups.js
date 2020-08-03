@@ -1,5 +1,6 @@
 export function showFatality() {
   fatalityDiv.style.display = 'block';
+  new Audio('death.mp3').play();
   window.setTimeout(() => (fatalityDiv.style.display = 'none'), 3000);
 }
 
