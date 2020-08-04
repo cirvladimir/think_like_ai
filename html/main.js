@@ -41,7 +41,7 @@ window.addEventListener('load', () => {
 
   joinGameButton.onclick = () => {
     SwitchPage('loading');
-    connectToGame(gameIdInput.value, data.playerId, data.playerName);
+    connectToGame(gameIdInput.value.trim(), data.playerId, data.playerName);
   };
   createGameButton.onclick = () => {
     createGame(data.playerId, data.playerName);

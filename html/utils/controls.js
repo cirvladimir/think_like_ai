@@ -3,6 +3,9 @@ let keysHeld = {};
 export function InitControls() {
   document.onkeydown = (evt) => {
     keysHeld[evt.keyCode] = true;
+    if (evt.keyCode == 32 && evt.target == document.body) {
+      evt.preventDefault();
+    }
   };
   document.onkeyup = (evt) => {
     keysHeld[evt.keyCode] = false;

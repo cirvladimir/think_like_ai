@@ -1,3 +1,7 @@
+const PLAYER_SPEED = 5;
+const MAX_X = 1000;
+const MAX_Y = 700;
+
 function chooseRandDir(obj) {
   if (obj.dx != 0 && obj.dy != 0) {
     // Wait for 2-20 seconds.
