@@ -3,6 +3,7 @@ import { showFatality, showAchievement } from './utils/popups.js';
 import { KingOfTheHillMode } from './gameModes/kingOfTHeHillMode.js';
 import { ColorChangeMode } from './gameModes/colorChangeMode.js';
 import { MovePlayer } from './player.js';
+import { FlagMode } from './gameModes/flagMode.js';
 
 const PLAYER_SPEED = 5;
 const ZONE_RAD = 100;
@@ -22,12 +23,11 @@ export class Game {
     this.setupSocketIo();
     this.objects = {};
     gameDiv.innerHTML = '';
-    gameDiv.style.width = '1000px';
-    gameDiv.style.height = '1000px';
+    gameDiv.style.width = '1350px';
+    gameDiv.style.height = '750px';
     gameDiv.style.overflow = 'hidden';
     this.divs = {};
     this.futureUpdates = {};
-    this.dead = false;
     this.gameOver = false;
     this.nextKill = 0;
   }
@@ -39,9 +39,9 @@ export class Game {
       } else {
         Object.assign(this.objects[k], v);
       }
-      if (k == this.playerId && !this.objects[this.playerId].dead) {
+      if (k == this.playerId) {
         showFatality();
-        this.dead = true;
+        this.gameMode.playerDead(this.objects);
       }
     });
   }
@@ -54,7 +54,7 @@ export class Game {
     }
 
     Object.assign(update, MovePlayer(this.objects[this.playerId], this.playerId, PLAYER_SPEED));
-    Object.assign(update, this.gameMode.updatePlayerObjects(this.objects));
+    Object.assign(update, this.gameMode.updatePlayerObjects(this.objects, update));
 
     if (Object.keys(update).length > 0) {
       this.sio.emit('update', update);
@@ -68,6 +68,16 @@ export class Game {
     }
     this.gameMode.initPlayerObjects(this.objects, this.playerId);
     this.sio.emit('update', this.objects);
+    if (this.gameType == 'flag') {
+      let nd = document.createElement('div');
+      Object.assign(nd.style, {
+        zIndex: 0,
+        width: '150px',
+        height: '700px',
+        backgroundColor: '#ffb',
+      });
+      gameDiv.appendChild(nd);
+    }
   }
 
   setupSocketIo() {
@@ -82,10 +92,14 @@ export class Game {
       this.playerNames = playerNames;
       this.gameType = gameType;
       if (gameType == 'kingOfTheHill') {
-        scoreDiv.style.display = 'block';
         this.gameMode = new KingOfTheHillMode();
+      } else if (gameType == 'flag') {
+        this.gameMode = new FlagMode(this.isHost);
       } else {
         this.gameMode = new ColorChangeMode();
+      }
+      if (gameType == 'kingOfTheHill' || gameType == 'flag') {
+        scoreDiv.style.display = 'block';
       }
       this.initObjects();
 
@@ -107,6 +121,7 @@ export class Game {
       width: '30px',
       height: '30px',
       zIndex: '1',
+      backgroundSize: 'contain',
     });
     if (key == 'zone') {
       Object.assign(this.divs[key].style, {
@@ -121,6 +136,12 @@ export class Game {
         zIndex: '0',
       });
     }
+    if (this.gameType == 'flag' && key != 'flag') {
+      obj.px = obj.x;
+      obj.py = obj.y;
+      obj.pa = 0;
+      this.divs[key].style.backgroundImage = 'url("./img/chicken.png")';
+    }
     gameDiv.appendChild(this.divs[key]);
   }
 
@@ -129,8 +150,45 @@ export class Game {
       left: obj.x + 'px',
       top: obj.y + 'px',
       backgroundColor: obj.color,
-      background: obj.img && 'url(' + obj.img + ')',
+      backgroundImage: obj.img && 'url(' + obj.img + ')',
     });
+    if (this.gameType == 'flag' && key != 'flag') {
+      if (obj.px == obj.x && obj.py == obj.y) {
+        obj.pa = 0;
+        div.style.backgroundImage = 'url("./img/chicken.png")';
+      } else {
+        obj.pa += 1;
+        if (obj.pa % 16 < 8) {
+          div.style.backgroundImage = 'url("./img/chicken1.png")';
+        } else {
+          div.style.backgroundImage = 'url("./img/chicken2.png")';
+        }
+      }
+      if (obj.shoot == true) {
+        delete obj.shoot;
+        obj.shootAnim = 1;
+      }
+      if (obj.shootAnim) {
+        obj.shootAnim++;
+        if (obj.shootAnim < 4) {
+          div.style.backgroundImage = 'url("./img/chicken.png")';
+        } else if (obj.shootAnim < 8) {
+          div.style.backgroundImage = 'url("./img/chickens1.png")';
+        } else if (obj.shootAnim < 12) {
+          div.style.backgroundImage = 'url("./img/chickens2.png")';
+        } else if (obj.shootAnim < 16) {
+          div.style.backgroundImage = 'url("./img/chickens3.png")';
+        } else if (obj.shootAnim < 20) {
+          div.style.backgroundImage = 'url("./img/chickens2.png")';
+        } else if (obj.shootAnim < 24) {
+          div.style.backgroundImage = 'url("./img/chickens1.png")';
+        } else {
+          delete obj.shootAnim;
+        }
+      }
+      obj.px = obj.x;
+      obj.py = obj.y;
+    }
   }
 
   draw() {
@@ -163,19 +221,19 @@ export class Game {
         if (!(key in this.divs)) {
           this.createDiv(this.objects[key], key);
         }
-        this.updateDiv(this.objects[key], this.divs[key]);
+        this.updateDiv(this.objects[key], this.divs[key], key);
       } else if (key in this.divs) {
         gameDiv.removeChild(this.divs[div]);
         delete this.divs[div];
       }
     });
     let futureGameOver = false;
-    if (numAlivePlayers == 1 && !this.gameOver) {
+    if (this.gameType == 'kingOfTheHill' && numAlivePlayers == 1 && !this.gameOver) {
       // this.gameOver = true;
       futureGameOver = true;
       winner = alivePlayer;
     }
-    if (this.gameType == 'kingOfTheHill') {
+    if (this.gameType == 'kingOfTheHill' || this.gameType == 'flag') {
       scoreDiv.innerHTML = scoresStr;
       if (!this.gameOver) {
         if (winner != null) {

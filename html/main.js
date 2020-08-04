@@ -1,5 +1,5 @@
 import { GenerateId } from './utils/id.js';
-import { SwitchPage } from './utils/SwitchPage.js';
+import { SwitchPage } from './utils/switchPage.js';
 import { Game } from './game.js';
 import { InitControls } from './utils/controls.js';
 

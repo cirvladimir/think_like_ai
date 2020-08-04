@@ -2,6 +2,13 @@ const PLAYER_SPEED = 5;
 const MAX_X = 1000;
 const MAX_Y = 700;
 
+function maxMoves(dx, x, max) {
+  if (dx == 0) {
+    return 999999;
+  }
+  return Math.max((max - x) / dx, (0 - x) / dx);
+}
+
 function chooseRandDir(obj) {
   if (obj.dx != 0 && obj.dy != 0) {
     // Wait for 2-20 seconds.
@@ -59,6 +66,8 @@ function chooseRandDir(obj) {
     }
   }
   obj.num_moves = Math.floor(Math.random() * 40 + 10);
+  obj.num_moves = Math.min(obj.num_moves, maxMoves(obj.dx, obj.x, MAX_X));
+  obj.num_moves = Math.min(obj.num_moves, maxMoves(obj.dy, obj.y, MAX_Y));
   return obj;
 }
 

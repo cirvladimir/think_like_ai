@@ -15,6 +15,8 @@ export class ColorChangeMode {
     this.futureUpdates = {};
   }
 
+  playerDead() {}
+
   randomColor() {
     function rnd() {
       return Math.floor(Math.random() * 150 + 50).toString(16);

@@ -2,7 +2,7 @@
 <html>
   <head>
     <script src="/third_party/socket.io.js"></script>
-    <script type="module" src="main.js"></script>
+    <script type="module" src="/main.js"></script>
   </head>
   <body>
     <div id="welcomeDiv">
@@ -24,7 +24,8 @@
       <br />
       <br />
       <div id="hostControlsDiv">
-        <select id="gameModeSelect">
+        <select id="gameModeSelect"
+          ><option value="flag">Flag Mode</option>
           <option value="colorChange">Color Change Mode</option>
           <option value="kingOfTheHill">King Of The Hill Mode</option>
         </select>
