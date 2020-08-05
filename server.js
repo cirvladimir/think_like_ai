@@ -23,14 +23,19 @@ io_socket.on('connection', async (socket) => {
   games[gameId].connectedPlayers[playerId] = socket;
   games[gameId].playerNames[playerId] = playerName;
   if (games[gameId].host == playerId) {
-    socket.on('start', (gameType) => {
+    socket.on('start', (gameType, twoPlayer) => {
       if (
         !games[gameId].started &&
         games[gameId].players.length == Object.keys(games[gameId].connectedPlayers).length
       ) {
         games[gameId].started = true;
         games[gameId].players.forEach((pId) =>
-          games[gameId].connectedPlayers[pId].emit('start', games[gameId].playerNames, gameType)
+          games[gameId].connectedPlayers[pId].emit(
+            'start',
+            games[gameId].playerNames,
+            gameType,
+            twoPlayer
+          )
         );
       }
     });

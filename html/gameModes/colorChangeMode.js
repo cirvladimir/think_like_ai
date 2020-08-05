@@ -10,9 +10,10 @@ const MAX_X = 1000;
 const MAX_Y = 700;
 
 export class ColorChangeMode {
-  constructor() {
+  constructor(isHost = false, hitKey = KEYS.HIT) {
     this.nextKill = 0;
     this.futureUpdates = {};
+    this.hitKey = hitKey;
   }
 
   playerDead() {}
@@ -62,7 +63,7 @@ export class ColorChangeMode {
 
   updatePlayerObjects(objects) {
     this.nextKill--;
-    if (IsKeyPressed(KEYS.HIT)) {
+    if (IsKeyPressed(this.hitKey)) {
       if (this.nextKill <= 0) {
         this.nextKill = 20 * 5;
         const meObj = objects[this.playerId];

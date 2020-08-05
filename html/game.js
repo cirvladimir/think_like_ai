@@ -4,6 +4,7 @@ import { KingOfTheHillMode } from './gameModes/kingOfTHeHillMode.js';
 import { ColorChangeMode } from './gameModes/colorChangeMode.js';
 import { MovePlayer } from './player.js';
 import { FlagMode } from './gameModes/flagMode.js';
+import { DoubleMode } from './gameModes/doubleMode.js';
 
 const PLAYER_SPEED = 5;
 const ZONE_RAD = 100;
@@ -18,7 +19,7 @@ export class Game {
     SwitchPage('lobby');
     hostControlsDiv.style.display = host ? 'block' : 'none';
     startGameButton.onclick = () => {
-      this.sio.emit('start', gameModeSelect.value);
+      this.sio.emit('start', gameModeSelect.value, twoPlayerInput.checked);
     };
     this.setupSocketIo();
     this.objects = {};
@@ -42,6 +43,10 @@ export class Game {
       if (k == this.playerId) {
         showFatality();
         this.gameMode.playerDead(this.objects);
+      }
+      if (k == this.playerId + '_') {
+        showFatality();
+        this.gameMode.player2Dead(this.objects);
       }
     });
   }
@@ -88,15 +93,25 @@ export class Game {
         playerName: this.playerName,
       },
     });
-    this.sio.on('start', (playerNames, gameType) => {
+    this.sio.on('start', (playerNames, gameType, twoPlayer) => {
       this.playerNames = playerNames;
       this.gameType = gameType;
-      if (gameType == 'kingOfTheHill') {
-        this.gameMode = new KingOfTheHillMode();
-      } else if (gameType == 'flag') {
-        this.gameMode = new FlagMode(this.isHost);
+      if (twoPlayer) {
+        if (gameType == 'kingOfTheHill') {
+          this.gameMode = new DoubleMode(KingOfTheHillMode, this.isHost);
+        } else if (gameType == 'flag') {
+          this.gameMode = new DoubleMode(FlagMode, this.isHost);
+        } else {
+          this.gameMode = new DoubleMode(ColorChangeMode, this.isHost);
+        }
       } else {
-        this.gameMode = new ColorChangeMode();
+        if (gameType == 'kingOfTheHill') {
+          this.gameMode = new KingOfTheHillMode();
+        } else if (gameType == 'flag') {
+          this.gameMode = new FlagMode(this.isHost);
+        } else {
+          this.gameMode = new ColorChangeMode();
+        }
       }
       if (gameType == 'kingOfTheHill' || gameType == 'flag') {
         scoreDiv.style.display = 'block';
@@ -214,6 +229,7 @@ export class Game {
         if (key in this.divs) {
           this.divs[key].style.display = 'none';
           delete this.divs[key];
+          delete this.objects[key];
         }
         return;
       }

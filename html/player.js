@@ -1,14 +1,19 @@
 import { KEYS, IsKeyPressed } from './utils/controls.js';
 
-export function MovePlayer(player, playerId, playerSpeed) {
+export function MovePlayer(
+  player,
+  playerId,
+  playerSpeed,
+  controls = [KEYS.UP, KEYS.DOWN, KEYS.LEFT, KEYS.RIGHT]
+) {
   let update = {};
   let tdx = 0,
     tdy = 0;
   [
-    { key: KEYS.UP, dx: 0, dy: -1 },
-    { key: KEYS.DOWN, dx: 0, dy: 1 },
-    { key: KEYS.LEFT, dx: -1, dy: 0 },
-    { key: KEYS.RIGHT, dx: 1, dy: 0 },
+    { key: controls[0], dx: 0, dy: -1 },
+    { key: controls[1], dx: 0, dy: 1 },
+    { key: controls[2], dx: -1, dy: 0 },
+    { key: controls[3], dx: 1, dy: 0 },
   ].forEach(({ key, dx, dy }) => {
     if (IsKeyPressed(key)) {
       tdx += dx;

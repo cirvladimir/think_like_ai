@@ -2,21 +2,25 @@ import { OffDistance, GetDistance } from '../utils/geom.js';
 import { RandomDirectionAi } from '../randomDirectionAi.js';
 import { showAchievement } from '../utils/popups.js';
 import { IsKeyPressed, KEYS } from '../utils/controls.js';
-import { RandInt } from '../utils/random.js';
+import { RandInt, ChooseDistribution } from '../utils/random.js';
 
 const HIT_RADIUS = 50;
 const COLOR_DELAY = 40;
 const ZONE_RAD = 100;
-const NUM_HOST_OBJECTS = 4;
+const NUM_HOST_OBJECTS = 50;
 const MAX_X = 1000;
 const MAX_Y = 700;
 const PLAYER_SPEED = 5;
 
 export class FlagMode {
-  constructor(isHost) {
+  constructor(isHost, hitKey = KEYS.HIT) {
     this.nextKill = 0;
     this.isHost = isHost;
     this.reviving = -1;
+    this.hitKey = hitKey;
+    gameDiv.innerHTML += `
+    <img src='./img/coop.jpg' width=140 height=140 style="display: block;position: absolute;top: 0;left: 350px;"/>
+    `;
   }
 
   haveFlag(objects) {
@@ -60,8 +64,18 @@ export class FlagMode {
       .filter((key) => key.length < 4)
       .forEach((key) => {
         maxKey = Math.max(maxKey, parseInt(key));
+        if (objects[key].toLeave) {
+          if (objects[key].num_moves <= 0) {
+            objects[key].dead = true;
+            update[key] = { dead: true };
+          } else {
+            objects.y -= PLAYER_SPEED;
+            update[key] = { y: objects.y };
+          }
+          return;
+        }
         if (objects[key].dead) {
-          delete objects[key];
+          // delete objects[key];
           return;
         }
         aliveNpcs += 1;
@@ -73,23 +87,36 @@ export class FlagMode {
           update[key] = { x: objects[key].x, y: objects[key].y };
         }
       });
-    const prob = Math.abs(0.005 * Math.pow(aliveNpcs - NUM_HOST_OBJECTS, 2));
-    if (Math.random() < prob) {
-      if (aliveNpcs < NUM_HOST_OBJECTS) {
-        const nextKey = maxKey + 1 + '';
-        const newObj = {
-          x: 400,
-          y: -50,
-          dx: 0,
-          dy: PLAYER_SPEED,
-          num_moves: RandInt(20, 30),
-        };
-        update[nextKey] = {
-          x: newObj.x,
-          y: newObj.y,
-        };
-        objects[nextKey] = newObj;
-      } else {
+    // const prob = Math.abs(0.005 * Math.pow(aliveNpcs - NUM_HOST_OBJECTS, 2));
+    const noSpawnProb = 1;
+    const spawnProb = Math.max(0.005 * (NUM_HOST_OBJECTS - aliveNpcs), 0.005);
+    const deathProb = Math.max(0.005 * (aliveNpcs - NUM_HOST_OBJECTS), 0.005);
+    const choice = ChooseDistribution([spawnProb, noSpawnProb, deathProb]);
+    if (choice == 0) {
+      const nextKey = maxKey + 1 + '';
+      const newObj = {
+        x: 400,
+        y: -50,
+        dx: 0,
+        dy: PLAYER_SPEED,
+        num_moves: RandInt(20, 30),
+      };
+      update[nextKey] = {
+        x: newObj.x,
+        y: newObj.y,
+      };
+      objects[nextKey] = newObj;
+    }
+    if (choice == 2) {
+      const eligibles = Object.keys(objects).filter(
+        (key) => key.length < 4 && objects[key].y < 300
+      );
+      if (eligibles.length > 0) {
+        const toLeave = eligibles[RandInt(0, eligibles.length)];
+        objects[toLeave].dx = 0;
+        objects[toLeave].dy = -PLAYER_SPEED;
+        objects[toLeave].num_moves = (objects[toLeave].y + 50) / PLAYER_SPEED;
+        objects[toLeave].isLeaving;
       }
     }
     return update;
@@ -160,6 +187,8 @@ export class FlagMode {
         Object.assign(objects['flag'], update['flag']);
         if (!(this.playerId in prevUpdate)) {
           prevUpdate[this.playerId] = {};
+        }
+        if (!(this.playerId in update)) {
           update[this.playerId] = {};
         }
         objects[this.playerId].score = objects[this.playerId].score + 1;
@@ -167,7 +196,7 @@ export class FlagMode {
         update[this.playerId].score = objects[this.playerId].score;
       }
     }
-    if (IsKeyPressed(KEYS.HIT)) {
+    if (IsKeyPressed(this.hitKey)) {
       if (this.nextKill <= 0) {
         this.nextKill = 20 * 1;
         const meObj = objects[this.playerId];
@@ -175,13 +204,12 @@ export class FlagMode {
           ([k, obj]) => k != this.playerId && k != 'flag' && GetDistance(obj, meObj) < HIT_RADIUS
         );
         kills.forEach(([k, obj]) => {
-          if (objects['flag'].held == k) {
+          if (objects['flag'].held === k) {
             objects['flag'].held = this.playerId;
             update['flag'] = { held: this.playerId };
           }
           update[k] = {
-            update: { dead: true },
-            delay: 0,
+            dead: true,
           };
           objects[k].dead = true;
         });

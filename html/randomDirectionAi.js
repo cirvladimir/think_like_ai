@@ -1,3 +1,5 @@
+import { ChooseDistribution } from './utils/random.js';
+
 const PLAYER_SPEED = 5;
 const MAX_X = 1000;
 const MAX_Y = 700;
@@ -23,33 +25,19 @@ function chooseRandDir(obj) {
     return Math.min(1, Math.max(0, (x - 50) / 200));
   }
 
-  function chooseDist(ar) {
-    const sum = ar.reduce((acc, x) => acc + x, 0);
-    let rng = Math.random() * sum;
-    let i = 0;
-    while (i < ar.length) {
-      rng -= ar[i];
-      if (rng < 0) {
-        return i;
-      }
-      i++;
-    }
-    return i - 1;
-  }
-
   const x_minus_like = dist_likelyhood(obj.x);
   const x_plus_like = dist_likelyhood(MAX_X - obj.x);
   const y_minus_like = dist_likelyhood(obj.y);
   const y_plus_like = dist_likelyhood(MAX_Y - obj.y);
   if (Math.random() < 0.2) {
     // Go diagonally.
-    obj.dx = chooseDist([x_minus_like, x_plus_like]) == 0 ? -1 : 1;
-    obj.dy = chooseDist([y_minus_like, y_plus_like]) == 0 ? -1 : 1;
+    obj.dx = ChooseDistribution([x_minus_like, x_plus_like]) == 0 ? -1 : 1;
+    obj.dy = ChooseDistribution([y_minus_like, y_plus_like]) == 0 ? -1 : 1;
     obj.dx *= PLAYER_SPEED / Math.sqrt(2);
     obj.dy *= PLAYER_SPEED / Math.sqrt(2);
   } else {
     // Go straight.
-    const dir = chooseDist([x_minus_like, x_plus_like, y_minus_like, y_plus_like]);
+    const dir = ChooseDistribution([x_minus_like, x_plus_like, y_minus_like, y_plus_like]);
     switch (dir) {
       case 0:
         obj.dx = -PLAYER_SPEED;
