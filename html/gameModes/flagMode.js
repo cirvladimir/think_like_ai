@@ -139,7 +139,7 @@ export class FlagMode {
       }
       this.reviving -= 1;
       if (this.reviving == 40) {
-        this.nextX = RandInt(200, 800);
+        this.nextX = 400;
         objects[this.playerId].dead = false;
         return {
           [this.playerId]: {

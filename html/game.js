@@ -229,7 +229,9 @@ export class Game {
         if (key in this.divs) {
           this.divs[key].style.display = 'none';
           delete this.divs[key];
-          delete this.objects[key];
+          if (key.length < 4) {
+            delete this.objects[key];
+          }
         }
         return;
       }
