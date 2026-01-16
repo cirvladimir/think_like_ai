@@ -58,11 +58,13 @@ export class KingOfTheHillMode {
     let update = {};
     for (let i = 0; i < NUM_HOST_OBJECTS; i++) {
       const key = '' + i;
-      const prevX = objects[key].x,
-        prevY = objects[key].y;
-      RandomDirectionAi(objects[key]);
-      if (prevX != objects[key].x || prevY != objects[key].y) {
-        update[key] = { x: objects[key].x, y: objects[key].y };
+      if (key in objects) {
+        const prevX = objects[key].x,
+          prevY = objects[key].y;
+        RandomDirectionAi(objects[key]);
+        if (prevX != objects[key].x || prevY != objects[key].y) {
+          update[key] = { x: objects[key].x, y: objects[key].y };
+        }
       }
     }
     objects['zone'].num_moves--;
